@@ -1,0 +1,61 @@
+使用 Deep Q-Network (DQN) 做股票交易決策的強化學習 project
+1. Agent (model) 觀察每日市場狀態
+2. 決定 買 / 賣 / 持有不動作
+3. Target: 最大化投資組合的價值變化
+
+Input:
+    1. Data: yfiance的股價資料 (輸入: 股票代碼 & 時間)，用每天的收盤價
+    2. Model input: 6維 (當前價格、5日均線價格、10日均線價格、是否已持有股票、初始現金、最大持股數)
+        對價格做正規化，以避免數值差距過大，讓 model 更好學習
+
+Output:
+    1. DQN output: Q_values 有3個動作(0、1、2) 表 (不動作、買、賣)
+    2. evaluation_portfolio.png: 兩條線(1. DQN portfolio value: 強化學習模型實際交易後的資產總值
+                                        2. Buy & Hold: 第一天全買、一路持有到最後的基準策略)
+                                 X & Y軸(每一個 Step = 一個交易日；當下總資產: 現金 + 股票數 × 當日收盤價)
+                                 圖表判讀:
+                                    if DQN 線 > Buy & Hold:
+                                        模型策略有效，優於市場基準，成功做出買低賣高
+                                    elif 兩條線幾乎重疊:
+                                        模型大多時間 不交易(Hold)
+                                    elif DQN 線 < Buy & Hold:
+                                        模型交易過於頻繁或判斷錯誤
+                                    圖表目前藍線呈水平表: DQN 在 evaluation 時，永遠選擇 action = Hold
+                                    調整 1. 獎懲條件大小 2. 預設資金數 3. 持有股數大小
+    3. actions_on_price: 一條線(視覺化DQN模型的動作 若有買賣則會顯示相對應箭頭符號 ▲ 綠色：買進、▼ 紅色：賣出)
+                        X & Y軸(每一個 Step = 一個交易日；當日收盤價)
+
+dqn.py:
+    建立三層全連接網路。
+    輸入：state（6 維）
+    輸出：三個 action 的 Q-value
+
+env.py:
+    股票交易環境建置
+    1. 對訓練前的 Data 做前處理(計算 input 的各指標)
+    2. reset: 重置交易參數，回傳初始 state
+    3. 執行模型交易行為(更新持有現金、股票數和時間)，並計算相對應獎懲
+
+replay.py: 
+    儲存探索交易的經驗(state, action, reward, next_state, done)
+
+train.py:
+    1. 建立環境
+    2. 初始化 policy / target network (policy: 選擇 Q 值最大的行動，但有時會選擇隨機行動以探索新的策略。
+                                       target: 計算 期望值，這個期望值用來計算損失函數，從而指導 policy 的學習。
+                                       target 的參數不會每次都更新，而是每隔一段時間才從 policy 那裡拷貝過來。)
+    3. epsilon-greedy 選 action
+    4. 存入 replay buffer
+    5. batch 訓練 Q-network
+    6. 定期更新 target network
+    7. 紀錄 reward
+
+evaluation.py: 
+    1. 載入訓練好的模型
+    2. 使用 greedy 策略（不探索）
+    3. 記錄：
+         actions
+         portfolio value
+    4. 畫兩張圖：
+         價格 + 買賣箭頭
+         投資組合價值
